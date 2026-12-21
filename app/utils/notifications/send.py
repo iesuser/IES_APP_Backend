@@ -40,17 +40,19 @@ def send_notification(
     location_en=None,
     outbox_id=None,
 ):
-    """Send an FCM push for one matched device. Also logs to the console."""
+    """Send an FCM push for one matched device."""
     title, body = _message_copy(
         language,
         magnitude=magnitude,
         location_ge=location_ge,
         location_en=location_en,
     )
-    print(
-        f"[notification] event_id={event_id} device_id={device_id} "
-        f"title={title!r} body={body!r}",
-        flush=True,
+    logger.info(
+        "notification event_id=%s device_id=%s title=%r body=%r",
+        event_id,
+        device_id,
+        title,
+        body,
     )
     if not fcm_token:
         logger.warning("skip FCM send: device_id=%s has no token", device_id)
@@ -76,7 +78,7 @@ def send_notification(
     }
     try:
         message_id = send_fcm_message(fcm_token, title, body, data=data)
-        print(f"[notification] FCM ok device_id={device_id} message_id={message_id}", flush=True)
+        logger.info("FCM ok device_id=%s message_id=%s", device_id, message_id)
         if outbox_id is not None:
             record_attempts(
                 [{"outbox_id": outbox_id, "success": True, "message_id": message_id}]
@@ -84,7 +86,6 @@ def send_notification(
         return True
     except UnregisteredError as exc:
         logger.warning("FCM token unregistered for device_id=%s", device_id)
-        print(f"[notification] FCM unregistered device_id={device_id}", flush=True)
         if outbox_id is not None:
             record_attempts(
                 [
@@ -98,7 +99,6 @@ def send_notification(
         return False
     except FirebaseError as exc:
         logger.exception("FCM send failed device_id=%s event_id=%s", device_id, event_id)
-        print(f"[notification] FCM error device_id={device_id}", flush=True)
         if outbox_id is not None:
             record_attempts(
                 [
@@ -158,10 +158,13 @@ def send_notifications(
             location_en=location_en,
         )
         tokens = [item["fcm_token"] for item in group]
-        print(
-            f"[notification] event_id={event_id} language={language} "
-            f"recipients={len(group)} title={title!r} body={body!r}",
-            flush=True,
+        logger.info(
+            "notification event_id=%s language=%s recipients=%s title=%r body=%r",
+            event_id,
+            language,
+            len(group),
+            title,
+            body,
         )
         data = {
             "event_id": event_id,
@@ -179,10 +182,6 @@ def send_notifications(
                 event_id,
                 language,
                 len(group),
-            )
-            print(
-                f"[notification] FCM multicast error event_id={event_id} language={language}",
-                flush=True,
             )
             record_attempts(
                 [
@@ -203,9 +202,10 @@ def send_notifications(
             outbox_id = recipient.get("outbox_id")
             if result["success"]:
                 notified += 1
-                print(
-                    f"[notification] FCM ok device_id={device_id} message_id={result['message_id']}",
-                    flush=True,
+                logger.debug(
+                    "FCM ok device_id=%s message_id=%s",
+                    device_id,
+                    result["message_id"],
                 )
                 if outbox_id is not None:
                     attempt_rows.append(
@@ -220,7 +220,6 @@ def send_notifications(
             exc = result["exception"]
             if isinstance(exc, UnregisteredError):
                 logger.warning("FCM token unregistered for device_id=%s", device_id)
-                print(f"[notification] FCM unregistered device_id={device_id}", flush=True)
             else:
                 logger.error(
                     "FCM send failed device_id=%s event_id=%s error=%s",
@@ -228,7 +227,6 @@ def send_notifications(
                     event_id,
                     exc,
                 )
-                print(f"[notification] FCM error device_id={device_id} error={exc}", flush=True)
 
             if outbox_id is not None:
                 attempt_rows.append(

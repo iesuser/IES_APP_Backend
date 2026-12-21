@@ -1,3 +1,5 @@
+import logging
+
 from flask import Flask, request
 
 from app.commands import init_db, populate_db
@@ -12,10 +14,17 @@ def create_app(config_object=None):
     app = Flask(__name__)
     app.config.from_object(config_object or get_config())
 
+    register_logging(app)
     register_extensions(app)
     register_commands(app)
     register_error_handlers(app)
     return app
+
+
+def register_logging(app):
+    """Show INFO logs from app.* loggers (e.g. app.notifications) outside debug mode."""
+    if not app.debug:
+        app.logger.setLevel(logging.INFO)
 
 
 def register_extensions(app):
